@@ -24,6 +24,12 @@
 
 ## 시작하기
 
+[DeskCalendar.exe 내려받기](https://github.com/yksh050505-crypto/desk-calendar/releases/latest/download/DeskCalendar.exe) (64비트 윈도, 43MB). 설치 없이 두 번 누르면 켜진다.
+
+처음 켤 때 'Windows의 PC 보호' 창이 뜰 수 있다. 게시자 서명이 없어서 나오는 것으로, `추가 정보` → `실행`을 누르면 된다. 끄려면 작업 표시줄 오른쪽의 달력 아이콘을 오른쪽 버튼으로 눌러 `종료`를 고른다.
+
+### 코드로 실행하기
+
 Windows와 Python 3.14가 필요하다.
 
 ```powershell
@@ -33,7 +39,7 @@ py -3.14 -m pip install PySide6_Essentials openpyxl
 .\run.bat
 ```
 
-Python 없이 쓰려면 아래 [개발](#개발)의 `build.ps1`로 exe를 만든다. 파일 하나로 만들어져 복사해 쓰기 쉽다.
+exe를 직접 만들려면 아래 [개발](#개발)의 `build.ps1`을 쓴다.
 
 ## 쓰는 법
 
