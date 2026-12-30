@@ -1,6 +1,39 @@
 # 바탕화면 달력
 
-바탕화면에 깔아 두고 쓰는 개인 + 팀 달력. 인터넷과 설치가 필요 없어 내부망 PC에서 `바탕화면달력.exe` 하나만 복사해 실행한다.
+윈도 바탕화면에 깔아 두고 쓰는 달력. 내 일정과 오늘 할 일, 교대근무가 한 화면에 보이고, 다른 창을 가리지 않는다.
+
+![1월 달력에 교대근무와 일정, 오른쪽에 오늘 할 일이 보이는 화면](docs/main.png)
+
+- **교대근무**: 주야비휴 같은 순서와 시작하는 날만 정하면 근무가 계속 채워진다. 순서는 직접 만들 수도 있다
+- **한 줄로 넣기**: `내일 14시 치과`, `매주 9시 회의 10분 전 알림`처럼 적으면 날짜와 시간을 알아듣는다
+- **오늘 할 일**: 끝낸 일은 체크하고, 못 끝낸 일은 오늘로 옮긴다
+- **인터넷 없이**: 일정은 내 PC에만 저장된다. 한국 공휴일이 들어 있고, 로그인이나 가입이 없다
+- **팀 일정**: 공유 폴더 하나를 같이 정하면 팀 일정을 나눠 볼 수 있다
+
+### 바탕 그림
+
+그림 다섯 가지와 단색 일곱 가지가 있고, 투명도도 바꿀 수 있다.
+
+![구름 위, 겨울 산, 한지, 밤바다 바탕을 고른 달력 네 개](docs/themes.png)
+
+### 알림
+
+시간이 되면 일력 한 장이 뜬다. 색은 고른 바탕을 따라간다.
+
+<img src="docs/alarm.png" width="748" alt="날짜와 일정 제목, 남은 시간이 적힌 일력 모양 알림 두 개">
+
+## 시작하기
+
+Windows와 Python 3.14가 필요하다.
+
+```powershell
+git clone https://github.com/yksh050505-crypto/desk-calendar.git
+cd desk-calendar
+py -3.14 -m pip install PySide6_Essentials openpyxl
+.\run.bat
+```
+
+Python 없이 쓰려면 아래 [개발](#개발)의 `build.ps1`로 exe를 만든다. 파일 하나로 만들어져 복사해 쓰기 쉽다.
 
 ## 쓰는 법
 
@@ -76,10 +109,8 @@
 
 ## 개발
 
-Windows와 Python 3.14가 필요하다.
-
 ```powershell
-py -3.14 -m pip install PySide6_Essentials openpyxl pyinstaller
+py -3.14 -m pip install pyinstaller   # exe를 만들 때만
 .\run.bat                # exe 없이 바로 실행 (켜져 있는 달력은 먼저 종료)
 bash run_tests.sh        # 로직
 py -3.14 test_ui.py      # 화면 (창이 잠깐 뜬다)
