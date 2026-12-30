@@ -1,0 +1,12 @@
+__pycache__/
+build/
+dist/
+*.spec
+*.db
+*.pyc
+*.xlsx
+.env
+.claude/
+settings.json
+# 개인 계획 메모
+계획서.md
