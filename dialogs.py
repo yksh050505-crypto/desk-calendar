@@ -580,6 +580,9 @@ class Switch(QCheckBox):
         p.drawEllipse(QRectF(25 if on else 5, 5, 14, 14))
 
 
+NOTICES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "notices.txt")
+
+
 class SettingsDialog(QDialog):
     """왼쪽에서 고른 칸만 보여 준다. 이름은 왼쪽, 고르는 것은 오른쪽 끝에 둔다.
     preview(글자 크기)는 고르는 동안 달력에 비춰 볼 때 부른다.
@@ -790,6 +793,14 @@ class SettingsDialog(QDialog):
         self.pick.clicked.connect(self.pick_backup)
         self.pick.setEnabled(bool(backups()))
         line("백업에서 되살리기", self.pick, hint="내 일정과 근무만. 고르면 바로 바뀝니다")
+        self.notices = QPushButton("보기")
+        self.notices.setAutoDefault(False)
+        self.notices.clicked.connect(lambda: os.startfile(NOTICES))
+        line("오픈소스 라이선스", self.notices, hint="이 달력에 쓰인 Qt, Python 등")
+        if winpin.packaged():
+            self.sheet.addSpacing(10)
+            self.sheet.addWidget(_label("앱을 지우면 이 PC에 저장된 일정과 백업도 함께 지워집니다.\n"
+                                        "남기려면 공유 → 개인 공유 폴더를 먼저 정하세요.", "dim"))
         self.back_note = _label("", "dim")
         self.sheet.addSpacing(10)
         self.sheet.addWidget(self.back_note)

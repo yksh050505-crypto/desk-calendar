@@ -937,7 +937,9 @@ class CalendarWindow(BoardView, QWidget):
         self.fit()
         save_config(self.cfg)
         if dlg.auto.isChecked() != winpin.autostart():
-            winpin.set_autostart(dlg.auto.isChecked(), os.path.abspath(__file__))
+            if not winpin.set_autostart(dlg.auto.isChecked(), os.path.abspath(__file__)):
+                self._warn("자동 실행", "윈도 설정에서 막혀 있어 바꾸지 못했습니다.\n"
+                           "윈도 설정 → 앱 → 시작프로그램에서 이 달력을 바꿔 주세요.")
         if moved:
             self._connect_team()
         self.backup()
@@ -1362,11 +1364,12 @@ class CalendarWindow(BoardView, QWidget):
         menu.popup(QCursor.pos())
 
 
-def make_icon():
-    pm = QPixmap(64, 64)
+def make_icon(size=64):
+    pm = QPixmap(size, size)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
+    p.scale(size / 64, size / 64)
     p.setPen(Qt.NoPen)
     p.setBrush(QColor("#fbfbf9"))
     p.drawRoundedRect(4, 6, 56, 54, 8, 8)

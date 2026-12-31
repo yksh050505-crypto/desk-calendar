@@ -3,6 +3,7 @@ import ctypes
 import os
 import sys
 import winreg
+from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes
 
 _u = ctypes.WinDLL("user32", use_last_error=True)
@@ -119,7 +120,31 @@ _RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _RUN_NAME = "DeskCalendar"
 
 
+def packaged():
+    """스토어용(MSIX)으로 설치된 달력인지. 다른 스토어 앱이 켠 exe는 아니다."""
+    path, n = ctypes.create_unicode_buffer(1024), wintypes.UINT(1024)
+    found = ctypes.WinDLL("kernel32").GetCurrentPackagePath(ctypes.byref(n), path) == 0
+    return found and sys.executable.lower().startswith(path.value.lower())
+
+
+def _startup_task(on=None):
+    """스토어 앱의 자동 실행을 읽거나 바꾸고, 켜져 있으면 True. TaskId는 build_msix.ps1과 같아야 한다."""
+    from winrt.windows.applicationmodel import StartupTask, StartupTaskState as State
+
+    def work():
+        task = StartupTask.get_async("DeskCalendar").get()
+        if on:
+            task.request_enable_async().get()
+        elif on is False:
+            task.disable()
+        return task.state in (State.ENABLED, State.ENABLED_BY_POLICY)
+    with ThreadPoolExecutor(1) as pool:         # 화면 스레드에서는 기다릴 수 없다
+        return pool.submit(work).result()
+
+
 def autostart():
+    if packaged():
+        return _startup_task()
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN) as k:
             winreg.QueryValueEx(k, _RUN_NAME)
@@ -129,6 +154,9 @@ def autostart():
 
 
 def set_autostart(on, script):
+    """뜻대로 됐으면 True. 스토어 앱은 사용자가 윈도 설정에서 꺼 두면 여기서 켤 수 없다."""
+    if packaged():
+        return _startup_task(on) == on
     cmd = f'"{sys.executable}"' if getattr(sys, "frozen", False) \
         else f'"{sys.executable}" "{script}"'
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _RUN) as k:
@@ -136,3 +164,4 @@ def set_autostart(on, script):
             winreg.SetValueEx(k, _RUN_NAME, 0, winreg.REG_SZ, cmd)
         elif autostart():
             winreg.DeleteValue(k, _RUN_NAME)
+    return True

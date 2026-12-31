@@ -4,12 +4,14 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from datetime import date, datetime, timedelta
 
 from openpyxl import Workbook
 
 import excel_import
 import ical
+import winpin
 from holidays_kr import holidays
 from model import Event, due_reminders, expand, month_grid, remind_text, search, shift_for, starts_on, until_text
 from quick import parse, read_date, read_time
@@ -402,6 +404,17 @@ class Excel(unittest.TestCase):
             excel_import.write_template(p)
             r = excel_import.read(p)
         self.assertEqual((len(r.events), len(r.shifts), r.skipped), (1, 1, []))
+
+
+class Autostart(unittest.TestCase):
+    def test_packaged_uses_startup_task(self):
+        """스토어 앱은 레지스트리를 건드리지 않고, 윈도가 막으면 False를 돌려준다."""
+        self.assertFalse(winpin.packaged())
+        with mock.patch.object(winpin, "packaged", return_value=True), mock.patch.object(winpin, "winreg") as reg:
+            for state, on, ok in ((True, True, True), (False, True, False), (False, False, True)):
+                with mock.patch.object(winpin, "_startup_task", return_value=state):
+                    self.assertEqual((winpin.set_autostart(on, "x"), winpin.autostart()), (ok, state))
+            reg.CreateKey.assert_not_called()
 
 
 if __name__ == "__main__":

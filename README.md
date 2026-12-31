@@ -110,6 +110,7 @@ exe를 직접 만들려면 아래 [개발](#개발)의 `build.ps1`을 쓴다.
 ## 데이터 위치
 
 - 개인: `%APPDATA%\DeskCalendar\` (`personal.db`, `settings.json`). 개인 공유 폴더를 정하면 `personal.db`는 그 폴더의 것을 쓴다
+- 스토어 앱: 위 폴더가 앱 안에 따로 생기고, 앱을 지우면 일정과 백업도 지워진다. 개인 공유 폴더를 정하면 `personal.db`는 남는다
 - 팀: 지정한 폴더의 `team_calendar.db`
 - 백업: `%APPDATA%\DeskCalendar\backup\`. 하루 한 번 개인 일정과 근무를 복사하고 최근 7개를 남긴다. 설정 → 자료 → `백업에서 되살리기`로 되돌리고, 되돌리기 전 것은 '되살리기 직전'으로 남는다. 팀 일정과 설정은 들어가지 않는다
 
@@ -121,4 +122,5 @@ py -3.14 -m pip install pyinstaller   # exe를 만들 때만
 bash run_tests.sh        # 로직
 py -3.14 test_ui.py      # 화면 (창이 잠깐 뜬다)
 .\build.ps1              # dist\바탕화면달력.exe (쓰는 중이면 -Out dist\새버전)
+.\build_msix.ps1         # dist\DeskCalendar.msix (스토어용. -Version을 올려서 만든다)
 ```
