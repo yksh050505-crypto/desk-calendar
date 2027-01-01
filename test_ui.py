@@ -36,6 +36,7 @@ qt.setFont(main.text_font())
 qt.setStyleSheet(main.style_sheet(main.DEFAULTS, main.HOME))
 u = ctypes.windll.user32
 main.ring = lambda: None        # 시험 중에는 소리를 내지 않는다
+main.release.latest = lambda: main.release.VERSION      # 인터넷에 접속하지도 않는다
 
 
 def wait(cond, sec=8):
@@ -1790,6 +1791,83 @@ class Ui(unittest.TestCase):
                 self.assertGreaterEqual((b + 0.05) / (a + 0.05), need, (name, ink, back))
             a, b = sorted((board.light(c["picked"]), board.light(c["side"])))
             self.assertGreaterEqual((b + 0.05) / (a + 0.05), 1.09, name)     # 고른 메뉴가 보인다
+
+    def test_new_release(self):
+        """새 버전은 한 번만 알리고 메뉴에는 계속 남는다. 하루 한 번만 확인하고, 끄거나 스토어 앱이면 확인하지 않는다."""
+        w, now = self.win, datetime(2027, 2, 17, 9)
+
+        def items():
+            self.keep = w.build_menu()
+            return [a.text() for a in self.keep.actions()]
+
+        def look(at, **kw):
+            with mock.patch.object(main.release, "latest", **kw) as get:
+                w.check_release(at)
+                self.assertTrue(wait(lambda: not w.jobs))
+            return get.call_count
+        shown = lambda: [p for p in w.popups if p.isVisible()]
+        self.assertEqual(look(now, side_effect=OSError("인터넷 없음")), 1)
+        self.assertEqual((shown(), w.cfg["checked"], self.warnings), ([], "", []))
+        self.assertEqual(look(now + timedelta(minutes=5), return_value="99.0"), 0)      # 안 되면 한 시간 쉰다
+        now += timedelta(hours=1)
+        self.assertEqual(look(now, return_value=main.release.VERSION), 1)
+        self.assertEqual((shown(), w.new_release()), ([], ""))
+        now += timedelta(hours=2)
+        self.assertEqual(look(now, return_value="99.0"), 0)                             # 오늘은 이미 봤다
+        now += timedelta(days=1)
+        self.assertEqual(look(now, return_value="99.0"), 1)
+        [pop] = shown()
+        self.assertEqual((pop.version, main.load_config()["told"]), ("99.0", "99.0"))
+        pop.grab().save(os.path.join(SHOTS, "release.png"))
+        QTest.mouseClick(pop.later, Qt.LeftButton)
+        self.assertEqual(shown(), [])
+        now += timedelta(days=1)
+        self.assertEqual(look(now, return_value="99.0"), 1)
+        self.assertEqual(shown(), [])                                                   # 같은 버전은 다시 알리지 않는다
+        self.assertEqual(items()[0], "새 버전 99.0 업데이트")
+        self.keep.actions()[0].trigger()
+        shown()[0].close()
+        now += timedelta(days=1)
+        with mock.patch.object(main.winpin, "packaged", return_value=True):
+            self.assertEqual((look(now, return_value="99.2"), w.new_release()), (0, ""))
+        dlg = dialogs.SettingsDialog(w.cfg)
+        self.assertTrue(dlg.values()["update"])
+        dlg.show()
+        dlg.tabs["알림"].click()
+        QTest.mouseClick(dlg.update_on, Qt.LeftButton)
+        w.cfg.update(dlg.values())
+        dlg.close()
+        self.assertEqual((look(now, return_value="99.2"), w.new_release()), (0, ""))
+        self.assertNotIn("새 버전", items()[0])
+
+    def test_install_release(self):
+        """'업데이트'를 누르면 바꾸고 다시 켠다. 적던 것이 있으면 끄지 않고, 안 되면 받는 곳을 연다."""
+        w = self.win
+        w.cfg["newest"] = "99.0"
+
+        def press(frozen=True, **kw):
+            w.show_release()
+            pop = w.popups[-1]
+            self.addCleanup(pop.close)
+            with mock.patch.object(main.release, "can_install", return_value=frozen), \
+                    mock.patch.object(main.release, "install", **kw) as put, \
+                    mock.patch.object(main.release, "restart") as again, \
+                    mock.patch.object(main.QApplication, "quit") as leave, \
+                    mock.patch.object(main.os, "startfile") as opened:
+                QTest.mouseClick(pop.ok, Qt.LeftButton)
+                pop.grab().save(os.path.join(SHOTS, "release_busy.png"))
+                self.assertTrue(wait(lambda: not w.jobs))
+            return pop, (put.call_count, again.call_count, leave.call_count, opened.call_count)
+        self.assertEqual(press(frozen=False)[1], (0, 0, 0, 1))
+        pop, did = press(side_effect=PermissionError("백신이 막음"))
+        self.assertEqual((did, w.new_release()), ((1, 0, 0, 1), "99.0"))
+        self.assertTrue(pop.later.isVisible())
+        pop.grab().save(os.path.join(SHOTS, "release_failed.png"))
+        self.assertEqual(press()[1], (1, 1, 1, 0))
+        w.installed = False
+        w.input.setText("적던 일")
+        self.assertEqual(press()[1], (1, 0, 0, 0))
+        self.assertEqual((w.input.text(), w.new_release()), ("적던 일", ""))            # 다시 켜기만 하면 된다
 
     def test_new_settings(self):
         """한 주의 시작, 알림 소리와 시간, 자동 백업을 고르고 저장한다."""

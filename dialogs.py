@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 import excel_import
+import release
 import winpin
 from board import ICONS, SHIFT, WEEK, draw_icon, shift_name, sheet as theme
 from model import shift_for, CYCLES, REPEATS, remind_text, search
@@ -766,6 +767,10 @@ class SettingsDialog(QDialog):
         line("다시 알림", self.again, hint="알림 창에서 '다시'를 누르면 또 알립니다")
         for w in (self.remind, self.again):
             w.setFixedWidth(120)
+        self.update_on = Switch(c, cfg["update"])
+        if not winpin.packaged():       # 스토어 앱은 스토어가 바꿔 준다
+            panel(12)
+            line("새 버전 알림", self.update_on, hint=f"지금 {release.VERSION}. 하루 한 번 GitHub에서 확인합니다")
         self.sheet.addStretch()
 
         page("공유", "\ue716")
@@ -879,4 +884,4 @@ class SettingsDialog(QDialog):
                 "font": self.font_size.value(),
                 "lock": self.lock.isChecked(), "monday": self.monday.isChecked(), "sound": self.sound.isChecked(),
                 "remind": self.remind.currentData(), "again": self.again.currentData(),
-                "backup": self.backup.isChecked()}
+                "backup": self.backup.isChecked(), "update": self.update_on.isChecked()}

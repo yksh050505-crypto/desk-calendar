@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 import excel_import
 import ical
+import release
 import winpin
 from board import BACKDROPS, MAX_CLEAR, PAST_ROWS, PICTURES, VIEWS, WEEK, BoardView, picture, scene, sheet, shift_name, style_sheet, theme
 from card import DayCard
@@ -37,7 +38,8 @@ TEAM_FILE, MY_FILE = "team_calendar.db", "personal.db"
 DEFAULTS = {"name": getpass.getuser(), "team_dir": "", "my_dir": "", "base": "", "cycle": "주야비휴",
             "clear": 7, "font": 10, "theme": "fog", "side": True, "view": "month", "hide": [], "lock": False,
             "shifts": [], "geometry": None, "fired": [], "done": [], "snooze": [],
-            "monday": False, "sound": True, "remind": -1, "again": 10, "backup": True}
+            "monday": False, "sound": True, "remind": -1, "again": 10, "backup": True,
+            "update": True, "checked": "", "newest": "", "told": ""}     # 새 버전: 확인한 날, 찾은 버전, 알린 버전
 GRIP = 18
 PAST_DAYS = 7       # 못 끝낸 일을 오늘 할 일에 남겨 두는 날 수
 
@@ -164,6 +166,46 @@ class ReminderPopup(QWidget):
         self.layout().activate()                    # 글이 길어진 만큼 자리를 바로 다시 잡는다
 
 
+class ReleasePopup(QWidget):
+    """오른쪽 아래에 뜨는 새 버전 안내. go(이 창)는 '업데이트'를 누르면 부른다."""
+
+    def __init__(self, version, bottom, go):
+        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setObjectName("alarm")
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.version = version
+        box = QVBoxLayout(self)
+        box.setContentsMargins(11, 16, 9, 8)
+        box.setSpacing(4)
+        title, self.text = QLabel("새 버전이 있습니다"), QLabel()
+        for w, part in ((title, "title"), (self.text, "time")):
+            w.setProperty("part", part)
+            w.setContentsMargins(9, 0, 9, 0)
+            box.addWidget(w)
+        box.addStretch()
+        self.later, self.ok = QPushButton("나중에"), QPushButton("업데이트")
+        self.ok.setObjectName("ok")
+        self.later.clicked.connect(self.close)
+        self.ok.clicked.connect(lambda: go(self))
+        keys = QHBoxLayout()
+        keys.addWidget(self.later)
+        keys.addStretch()
+        keys.addWidget(self.ok)
+        box.addLayout(keys)
+        self.text.setText(f"{release.VERSION} → {version}   일정은 그대로 남습니다")
+        self.setFixedSize(364, 116)
+        area = QApplication.primaryScreen().availableGeometry()
+        self.move(area.right() - 380, (bottom or area.bottom()) - 128)
+
+    def say(self, text, busy=False):
+        """누른 뒤에는 글만 바뀌고 닫기만 남는다."""
+        self.text.setText(text)
+        self.ok.hide()
+        self.later.setText("닫기")
+        self.later.setVisible(not busy)
+
+
 class Panel(QWidget):
     """메뉴 안에 넣는 칸. 빈 곳을 눌러도 메뉴가 닫히지 않는다."""
 
@@ -243,6 +285,7 @@ class CalendarWindow(BoardView, QWidget):
         self.sweep = None       # 빈 날짜를 끌어 고르는 기간 (누른 날, 지금 날)
         self.hits, self.months = [], {}
         self.wheel = 0
+        self.look_at = datetime.min             # 새 버전을 다음에 확인할 시각
         self.toast = None                       # (글, 되돌리기 함수)
         self.toast_timer = QTimer(self, interval=10_000, singleShot=True)
         self.toast_timer.timeout.connect(self._clear_toast)
@@ -266,6 +309,7 @@ class CalendarWindow(BoardView, QWidget):
         self.team_timer.start()
 
     # ── 창 위치와 바탕화면 고정 ─────────────────────────────
+    installed = False       # 새 버전으로 바꿨고 다시 켜기만 남았다
     up = False      # 작업 표시줄 아이콘을 눌러 앞으로 꺼내 놓았는지
 
     def _place(self):
@@ -672,6 +716,7 @@ class CalendarWindow(BoardView, QWidget):
             self.kept.clear()
             self._rebuild()
             self.backup()
+        self.check_release(now)
         due = due_reminders(self.my_events + self.team_events, now, set(self.cfg["fired"]))
         due += self._snoozed(now)
         if not due:
@@ -690,6 +735,53 @@ class CalendarWindow(BoardView, QWidget):
         old = (now - timedelta(days=3)).isoformat()
         self.cfg["fired"] = [k for k in self.cfg["fired"] if k.split("|")[1] > old]
         save_config(self.cfg)
+
+    def check_release(self, now):
+        """하루 한 번 새 버전이 나왔는지 본다. 인터넷이 안 되면 조용히 넘어가고 한 시간 뒤에 다시 본다."""
+        today = now.date().isoformat()
+        if not self.cfg["update"] or winpin.packaged() or self.cfg["checked"] == today or now < self.look_at:
+            return
+        self.look_at = now + timedelta(hours=1)
+
+        def done(version, error):
+            if error:
+                return
+            self.cfg.update(checked=today, newest=version)
+            if self.new_release() and self.cfg["told"] != version:
+                self.cfg["told"] = version
+                self.show_release()
+            save_config(self.cfg)
+        self._job(release.latest, done)
+
+    def new_release(self):
+        """받을 수 있는 새 버전. 없으면 빈 글. 스토어 앱은 스토어가 바꿔 준다."""
+        v = self.cfg["newest"]
+        on = self.cfg["update"] and not self.installed and not winpin.packaged()
+        return v if on and release.is_newer(v) else ""
+
+    def show_release(self):
+        self.popups = [p for p in self.popups if p.isVisible()]
+        pop = ReleasePopup(self.new_release(), min((p.y() for p in self.popups), default=0), self.install_release)
+        self.popups.append(pop)
+        pop.show()
+
+    def install_release(self, pop):
+        """받아서 바꾸고 다시 켠다. 스스로 바꿀 수 없으면 받는 곳을 연다."""
+        if not release.can_install():
+            pop.close()
+            return os.startfile(release.PAGE)
+        pop.say("받는 중입니다. 끝나면 달력이 다시 켜집니다", busy=True)
+
+        def done(_, error):
+            if error:
+                pop.say("바꾸지 못했습니다. 열린 곳에서 직접 받아 주세요")
+                return os.startfile(release.PAGE)
+            self.installed = True
+            if self.card.dirty() or self.input.text().strip():
+                return pop.say("바꿨습니다. 적던 것을 넣고 달력을 다시 켜 주세요")
+            release.restart()
+            QApplication.quit()
+        self._job(lambda: release.install(pop.version), done)
 
     def snooze(self, ev, when):
         at = datetime.now() + timedelta(minutes=self.cfg["again"])
@@ -1053,6 +1145,9 @@ class CalendarWindow(BoardView, QWidget):
     def build_menu(self, tray=False):
         """톱니바퀴 메뉴. 달력이 가려져 있을 때도 쓰는 작업 표시줄 메뉴에는 화면 버튼과 같은 것도 넣는다."""
         m = QMenu()
+        if self.new_release():
+            m.addAction(f"새 버전 {self.new_release()} 업데이트").triggered.connect(lambda: self.show_release())
+            m.addSeparator()
         for text, slot in (("오늘로 이동", self.go_today),
                            ("오늘 일정 열기", lambda: self.open_day(self.today, listing=self.events_on)),
                            ("오늘 할 일 숨기기" if self.cfg["side"] else "오늘 할 일 보이기",
@@ -1449,7 +1544,7 @@ def main():
     os.makedirs(HOME, exist_ok=True)
     lock = QLockFile(os.path.join(HOME, "running.lock"))
     lock.setStaleLockTime(0)
-    if not lock.tryLock(100):
+    if not lock.tryLock(20_000 if release.UPDATED in sys.argv else 100):       # 예전 달력이 다 꺼질 때까지 기다린다
         QMessageBox.information(None, "바탕화면 달력", "이미 실행 중입니다. 작업 표시줄 오른쪽 아이콘을 확인하세요.")
         return 0
     try:
@@ -1458,6 +1553,8 @@ def main():
         QMessageBox.critical(None, "바탕화면 달력", str(e))
         return 1
     qt._app = app
+    qt.aboutToQuit.connect(release.quitting.set)
+    QTimer.singleShot(10_000, release.clean)
     return qt.exec()
 
 

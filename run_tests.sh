@@ -3,7 +3,7 @@
 cd "$(dirname "$0")" || exit 1
 set -o pipefail
 pids=()
-for c in Holidays Recurrence Search Reminders Shifts Storage Excel Ical Quick Autostart; do
+for c in Holidays Recurrence Search Reminders Shifts Storage Excel Ical Quick Autostart Release; do
   timeout 100 py -3.14 -m unittest "test_logic.$c" 2>&1 | sed "s/^/[$c] /" & pids+=($!)
 done
 rc=0

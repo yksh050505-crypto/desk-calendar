@@ -8,7 +8,7 @@ param(
     [string]$Publisher = 'CN=D50CF88B-A645-4EEE-B1BA-FADD54CE2B53',
     [string]$PublisherName = 'Conda',
     [string]$Title = '바탕화면 일정 달력',
-    [string]$Version = '1.0.1.0'        # 스토어 규칙: 마지막 자리는 0
+    [string]$Version = '1.1.0.0'        # 스토어 규칙: 마지막 자리는 0
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot

@@ -1,4 +1,7 @@
 """py -3.14 -m unittest test_logic"""
+import hashlib
+import io
+import json
 import os
 import sqlite3
 import tempfile
@@ -11,6 +14,7 @@ from openpyxl import Workbook
 
 import excel_import
 import ical
+import release
 import winpin
 from holidays_kr import holidays
 from model import Event, due_reminders, expand, month_grid, remind_text, search, shift_for, starts_on, until_text
@@ -415,6 +419,73 @@ class Autostart(unittest.TestCase):
                 with mock.patch.object(winpin, "_startup_task", return_value=state):
                     self.assertEqual((winpin.set_autostart(on, "x"), winpin.autostart()), (ok, state))
             reg.CreateKey.assert_not_called()
+
+
+
+class Release(unittest.TestCase):
+    def latest(self, url):
+        with mock.patch.object(release, "urlopen") as get:
+            get.return_value.__enter__.return_value.url = url
+            return release.latest()
+
+    def test_reads_version_from_address(self):
+        self.assertEqual(self.latest("https://github.com/a/b/releases/tag/v1.10.0"), "1.10.0")
+        for url in ("https://github.com/a/b/releases", "https://login.example/?to=x", "https://github.com/a/b/releases/tag/v2-beta"):
+            with self.assertRaises(ValueError):     # 릴리스가 없거나 로그인 화면으로 넘어갔다
+                self.latest(url)
+
+    def test_compares_as_numbers(self):
+        with mock.patch.object(release, "VERSION", "1.9.0"):
+            self.assertEqual([release.is_newer(v) for v in ("1.10.0", "2.0", "1.9.0", "1.8.9", "")],
+                             [True, True, False, False, False])
+
+    def install(self, body, digest, **patches):
+        """임시 폴더의 exe를 바꿔 보고 남은 파일을 돌려준다."""
+        info = json.dumps({"assets": [{"name": release.ASSET, "digest": digest}]}).encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "내 달력.exe")
+            with open(exe, "wb") as f:
+                f.write(b"old")
+            try:
+                with mock.patch.object(release, "_open", side_effect=[io.BytesIO(info), io.BytesIO(body)]):
+                    release.install("9.9", exe)
+                error = None
+            except (OSError, ValueError) as e:
+                error = e
+            left = {}
+            for name in os.listdir(tmp):
+                with open(os.path.join(tmp, name), "rb") as f:
+                    left[name] = f.read()
+            return error, left
+
+    def test_install_swaps_file(self):
+        good = "sha256:" + hashlib.sha256(b"new").hexdigest()
+        self.assertEqual(self.install(b"new", good), (None, {"내 달력.exe": b"new", "내 달력.exe.old": b"old"}))
+
+    def test_failed_install_keeps_old_file(self):
+        good, same = "sha256:" + hashlib.sha256(b"new").hexdigest(), {"내 달력.exe": b"old"}
+        for body, digest in ((b"ne", good), (b"new", None)):        # 덜 받았다, 검증값이 없다
+            error, left = self.install(body, digest)
+            self.assertIsInstance(error, ValueError)
+            self.assertEqual(left, same)
+        swap = os.replace
+
+        def blocked(a, b):
+            if a.endswith(".new"):
+                raise PermissionError("백신이 막음")
+            swap(a, b)
+        with mock.patch.object(release.os, "replace", blocked), mock.patch.object(release.time, "sleep") as rest:
+            error, left = self.install(b"new", good)
+        self.assertEqual(rest.call_count, 4)
+        self.assertIsInstance(error, PermissionError)
+        self.assertEqual(left, same)
+        release.quitting.set()
+        self.addCleanup(release.quitting.clear)
+        self.assertEqual(self.install(b"new", good)[1], same)       # 받는 중에 껐다
+
+    def test_store_package_has_same_version(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "build_msix.ps1"), encoding="utf-8-sig") as f:
+            self.assertIn(f"$Version = '{release.VERSION}.0'", f.read())
 
 
 if __name__ == "__main__":
